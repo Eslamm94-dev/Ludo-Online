@@ -80,9 +80,10 @@ $('btnRejoin').onclick = e => {
 $('btnCreate').onclick = () => open('dlgCreate');
 $('btnJoin').onclick = () => open('dlgJoin');
 $('btnLocal').onclick = () => { renderLocalNames(); open('dlgLocal'); };
+const waiting = () => fx.toast('Looking for the room… ask your friend to keep the game open');
 const enter = (dlg, make_) => async e => { e.preventDefault(); guard(e.submitter, async () => { const s = await make_(); $(dlg).close(); await begin(s); }); };
 $('formCreate').onsubmit = enter('dlgCreate', () => startRoom(() => Online.create(profile, chosen('createCount'))));
-$('formJoin').onsubmit = enter('dlgJoin', () => startRoom(() => Online.join(profile, $('code').value)));
+$('formJoin').onsubmit = enter('dlgJoin', () => startRoom(() => Online.join(profile, $('code').value, waiting)));
 
 // Leaving a parked room for another one quits it properly first.
 async function startRoom(open_) {
@@ -137,7 +138,7 @@ $('formInvite').onsubmit = e => {
   setName($('inviteName').value); $('name').value = profile.name;
   if (invite.friend) { $('friendName').value = invite.friend; store.set('ludo-friend', invite.friend); }
   guard(e.submitter, async () => {
-    const s = await startRoom(() => invite.friend ? Online.friend(profile, invite.friend) : Online.join(profile, invite.room));
+    const s = await startRoom(() => invite.friend ? Online.friend(profile, invite.friend) : Online.join(profile, invite.room, waiting));
     $('dlgInvite').close();
     await begin(s);
   });

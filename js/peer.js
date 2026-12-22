@@ -405,17 +405,19 @@ export const PeerSession = {
       catch (e) { if (e.type !== 'unavailable-id' || i > 3) throw e; }
     }
   },
-  async join(profile, code) {
+  async join(profile, code, onWait) {
     code = code.trim().toUpperCase();
-    // The host may be in WhatsApp sending the link: keep trying for a little while.
-    for (let i = 0; ; i++) {
+    // The host may be in WhatsApp sending the link: keep trying for about a minute.
+    const until = Date.now() + 60000;
+    for (;;) {
       try { return await join(code, profile); }
       catch (e) {
-        if (e.type === 'rejected' || i >= 3) {
-          if (e.type === 'peer-unavailable') e.message = 'Room not found. Ask your friend to open the game, then try again.';
+        if (e.type === 'rejected' || Date.now() > until) {
+          if (e.type !== 'rejected') e.message = `Room ${code} not found. Its creator must have the game open on screen. Both of you: refresh, then make a new room.`;
           throw e;
         }
-        await wait(2500);
+        onWait?.();
+        await wait(3000);
       }
     }
   },
