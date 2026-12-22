@@ -51,7 +51,7 @@ export class Room {
     return new Room({ code, max, isPublic, host, status: 'lobby', game: 0, state: null, turnAt: Date.now(), players: [], messages: [], reactions: [], nextId: 0 });
   }
   get(uid) { return this.players.find(p => p.userId === uid && !p.left); }
-  join(uid, nickname, avatar) {
+  join(uid, nickname, avatar, color) {
     const old = this.get(uid);
     if (old) { old.seen = Date.now(); return; }
     if (this.status !== 'lobby') {
@@ -70,7 +70,9 @@ export class Room {
     if (this.status !== 'lobby') throw new Error('That game has already started');
     this.players = this.players.filter(p => p.userId !== uid && !p.left);
     if (this.players.length >= this.max) throw new Error('That room is full');
-    const seat = [0, 2, 1, 3].find(s => !this.players.some(p => p.seat === s));
+    const free = s => [0, 1, 2, 3].includes(s) && !this.players.some(p => p.seat === s);
+    const opposite = this.players.length === 1 ? (this.players[0].seat + 2) % 4 : undefined;
+    const seat = [color, opposite, 0, 2, 1, 3].find(free);
     this.players.push({ userId: uid, seat, nickname: clean(nickname, 16, 'Player'), avatar: clean(avatar, 8, '🦊'), ready: false, rematch: false, left: false, seen: Date.now() });
     if (this.isPublic && this.players.length === this.max) this.begin();
   }
@@ -228,7 +230,7 @@ class HostSession extends Base {
     if (m.t === 'hello') {
       const uid = String(m.uid);
       if (uid === this.uid) return conn.send({ t: 'reject', error: 'That is your own room. Use ?player=2 to test on one device.' });
-      try { this.room.join(uid, m.nickname, m.avatar); }
+      try { this.room.join(uid, m.nickname, m.avatar, m.color); }
       catch (e) { conn.send({ t: 'reject', error: e.message }); return; }
       const old = this.guests.get(uid);
       if (old && old.conn !== conn) old.conn.close();
@@ -320,7 +322,7 @@ class GuestSession extends Base {
       const timer = setTimeout(() => fail(new Error('The host is not answering')), 10000);
       const stop = e => { clearTimeout(timer); fail(e); };
       peer.on('error', e => stop(Object.assign(new Error(e.type === 'peer-unavailable' ? 'No room has that code' : 'Could not reach the host'), { type: e.type })));
-      conn.on('open', () => conn.send({ t: 'hello', uid: this.uid, nickname: this.profile.name, avatar: this.profile.avatar }));
+      conn.on('open', () => conn.send({ t: 'hello', uid: this.uid, nickname: this.profile.name, avatar: this.profile.avatar, color: this.profile.color }));
       conn.on('data', m => {
         this.heard = Date.now();
         if (m.t === 'welcome') { clearTimeout(timer); save({ role: 'guest', at: Date.now(), code: this.code, profile: this.profile }); ok(); }
@@ -385,7 +387,7 @@ class GuestSession extends Base {
 async function host(code, profile, max, autoStart) {
   const peer = await openPeer(PREFIX + code);
   const room = Room.create(code, max, autoStart, myId());
-  room.join(room.host, profile.name, profile.avatar);
+  room.join(room.host, profile.name, profile.avatar, profile.color);
   return new HostSession(peer, room);
 }
 async function join(code, profile) {
@@ -460,7 +462,7 @@ export const PeerSession = {
         if (e.type !== 'unavailable-id') throw e;
         if (isFriend(s.code)) { // the friend is hosting it now
           const me = s.room.players.find(p => p.userId === s.room.host);
-          return join(s.code, { name: me.nickname, avatar: me.avatar });
+          return join(s.code, { name: me.nickname, avatar: me.avatar, color: me.seat });
         }
         await wait(2000);
       }

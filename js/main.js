@@ -47,6 +47,20 @@ for (const host of ['avatars', 'inviteAvatars']) for (const a of AVATARS) {
   $(host).append(b);
 }
 markAvatar();
+
+// Favourite color (seat number). If a friend already has it, you get another one.
+if (![0, 1, 2, 3].includes(profile.color)) profile.color = 0;
+function colorButton(seat, onPick) {
+  const b = make('button', 'swatch');
+  b.type = 'button'; b.dataset.seat = seat; b.style.setProperty('--c', COLORS[seat].main);
+  b.setAttribute('aria-label', COLORS[seat].name); b.title = COLORS[seat].name;
+  b.onclick = () => onPick(seat);
+  return b;
+}
+const markColor = () => document.querySelectorAll('#colors .swatch, #inviteColors .swatch').forEach(b => b.setAttribute('aria-pressed', +b.dataset.seat === profile.color));
+const pickColor = seat => { profile.color = seat; store.set('ludo-profile', profile); markColor(); };
+for (const host of ['colors', 'inviteColors']) $(host).append(...[0, 1, 2, 3].map(s => colorButton(s, pickColor)));
+markColor();
 $('name').value = profile.name;
 $('name').oninput = () => setName($('name').value);
 
@@ -57,7 +71,8 @@ document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e
   if (seg.id === 'localCount') renderLocalNames();
 }));
 function renderLocalNames() {
-  const n = chosen('localCount'), seats = n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+  const n = chosen('localCount');
+  const seats = (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3]).map(s => (s + profile.color) % 4); // player 1 gets their color
   const old = [...$('localNames').querySelectorAll('input')].map(i => i.value);
   $('localNames').replaceChildren(...seats.map((seat, i) => {
     const inp = make('input'); inp.maxLength = 16; inp.dataset.seat = seat;
@@ -266,7 +281,9 @@ function renderLobby() {
     : room.maxPlayers === 2 ? (players.length < 2 ? 'Send the link to your friend!' : 'Friend joined! Ready up and play.')
     : `${players.length}/${room.maxPlayers} friends in room. Share the link!`;
   if (host) $('lobbyInfo').textContent += ' Your phone runs the room, so come back here after sending.';
-  const seatsToShow = room.maxPlayers === 2 ? [0, 2] : [0, 1, 2, 3];
+  const duelSeats = players.map(p => p.seat);
+  if (duelSeats.length < 2) duelSeats.push(((duelSeats[0] ?? 0) + 2) % 4);
+  duelSeats.sort((a, b) => a - b);
   $('slots').classList.toggle('duel', room.maxPlayers === 2);
   const makeSlot = seat => {
     const p = players.find(x => x.seat === seat), c = COLORS[seat];
@@ -279,9 +296,17 @@ function renderLobby() {
     return d;
   };
   const nodes = room.maxPlayers === 2
-    ? [makeSlot(0), make('div', 'vs-pill', 'VS'), makeSlot(2)]
-    : seatsToShow.map(makeSlot);
+    ? [makeSlot(duelSeats[0]), make('div', 'vs-pill', 'VS'), makeSlot(duelSeats[1])]
+    : [0, 1, 2, 3].map(makeSlot);
   replaceIfChanged($('slots'), nodes);
+  // Two-player rooms show only two seats, so offer all four colors underneath.
+  $('lobbyColors').hidden = room.maxPlayers !== 2;
+  replaceIfChanged($('lobbyColors'), [0, 1, 2, 3].map(seat => {
+    const b = colorButton(seat, () => session.seat(seat).then(() => pickColor(seat)).catch(error));
+    b.setAttribute('aria-pressed', mine?.seat === seat);
+    b.disabled = players.some(p => p.seat === seat && p.userId !== me);
+    return b;
+  }));
   $('btnReady').hidden = host;
   $('btnReady').textContent = mine?.ready ? 'Not ready' : "I'm ready!";
   $('btnStart').hidden = !host || friend;

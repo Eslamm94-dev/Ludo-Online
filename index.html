@@ -16,6 +16,8 @@
     <section class="card">
       <label class="field">Your nickname <input id="name" maxlength="16" autocomplete="nickname"></label>
       <div id="avatars" class="avatars"></div>
+      <p class="label">Your color</p>
+      <div id="colors" class="colors"></div>
       <form id="formFriend" class="friend">
         <label class="field" for="friendName">⭐ Friend room — no code needed</label>
         <input id="friendName" maxlength="24" placeholder="private room name, e.g. ahmed-and-me" autocomplete="off" autocapitalize="none">
@@ -28,7 +30,7 @@
         <button id="btnLocal" class="btn yellow">📱 Play Locally</button>
         <button class="btn ghost btnSettings">⚙️ Settings</button>
       </div>
-      <p class="label version">Version 5</p>
+      <p class="label version">Version 6</p>
     </section>
   </main>
 
@@ -44,6 +46,7 @@
       </div>
       <p id="lobbyInfo" class="label"></p>
       <div id="slots" class="slots"></div>
+      <div id="lobbyColors" class="colors" hidden></div>
       <div class="row"><button id="btnReady" class="btn green">I'm ready!</button><button id="btnStart" class="btn red">Start game</button></div>
     </section>
   </main>
@@ -95,6 +98,8 @@
     <p class="label" id="inviteInfo"></p>
     <label class="field">Your name <input id="inviteName" maxlength="16" required autocomplete="nickname"></label>
     <div id="inviteAvatars" class="avatars"></div>
+    <p class="label">Your color</p>
+    <div id="inviteColors" class="colors"></div>
     <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn green">Join game</button></div>
   </form></dialog>
   <dialog id="dlgLocal"><form id="formLocal">
