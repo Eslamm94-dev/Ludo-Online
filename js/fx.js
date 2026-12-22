@@ -27,7 +27,7 @@ export function confetti(count = 160) {
   })();
 }
 
-export const EMOJIS = ['😂', '🤣', '😎', '😭', '❤️', '🔥', '💀', '👀', '🎉', '😡', '🤯', '👏'];
+export const EMOJIS = ['😂', '🤣', '😎', '😭', '❤️', '😘', '🤦🏻‍♀️', '💃🏻', '🔥', '💀', '👀', '🎉', '😡', '🤯', '👏'];
 // emoji -> [main animation, particles, particle motion]
 const STYLE = {
   '😂': ['wobble', ['💧'], 'burst'], '🤣': ['roll', ['😂'], 'burst'], '😎': ['swoop', ['✨'], 'float'],
@@ -35,6 +35,9 @@ const STYLE = {
   '🔥': ['flicker', ['🔥'], 'float'], '💀': ['drop', ['💀', '🦴'], 'fall'], '👀': ['peek', [], ''],
   '🎉': ['pop', ['🎊', '✨'], 'burst'], '😡': ['shake', ['💢'], 'burst'], '🤯': ['explode', ['💥', '🧠', '✨'], 'burst'],
   '👏': ['beat', ['👏', '✨'], 'float'],
+  '😘': ['beat', ['💋', '💖', '❤️'], 'float'],
+  '🤦🏻‍♀️': ['wobble', ['🤦🏻‍♀️', '💨'], 'burst'],
+  '💃🏻': ['roll', ['💃🏻', '✨', '🎶'], 'float'],
 };
 
 export function react(emoji, name, color) {
