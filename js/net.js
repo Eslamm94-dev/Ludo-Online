@@ -66,11 +66,28 @@ async function ensurePeerJS() {
 function createPeerInstance(peerId = undefined) {
   const opts = {
     debug: 0,
+    pingInterval: 5000,
     config: {
+      iceCandidatePoolSize: 10,
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' }
+        { urls: 'stun:openrelay.metered.ca:80' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
       ]
     }
   };
@@ -266,7 +283,7 @@ export class OnlineSession {
 
       const timer = setTimeout(() => {
         if (!settled) { settled = true; reject(new Error('Could not connect to room ' + this.code + '. Make sure your friend has the room open!')); }
-      }, 12000);
+      }, 20000);
 
       this.peer.on('open', () => {
         this._connectToHost(
@@ -286,7 +303,7 @@ export class OnlineSession {
           clearTimeout(timer);
           settled = true;
           if (err?.type === 'peer-unavailable') {
-            reject(new Error('Room ' + this.code + ' was not found. Ask your friend to keep the tab open!'));
+            reject(new Error('Room ' + this.code + ' is not reachable right now. Ask the host to keep the game tab open on screen!'));
           } else {
             reject(new Error(err?.message || 'PeerJS connection error.'));
           }
@@ -305,7 +322,7 @@ export class OnlineSession {
       this.hostConn = null;
     }
 
-    const conn = this.peer.connect(PEER_PREFIX + this.code, { reliable: true });
+    const conn = this.peer.connect(PEER_PREFIX + this.code, { reliable: true, serialization: 'json' });
     this.hostConn = conn;
     let opened = false;
 
