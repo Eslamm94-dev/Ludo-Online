@@ -1,7 +1,8 @@
-// Online play with no account or server setup: browsers connect directly (PeerJS / WebRTC).
+// Online play with no account or server setup. Messages travel through relay.js.
 // The room creator's browser is the referee: it rolls the dice, checks every move and
-// sends everyone the result. PeerJS's free public server only introduces the browsers.
+// sends everyone the result.
 import * as R from './rules.js';
+import { RelayPeer } from './relay.js';
 
 const PREFIX = 'ludoparty-em94-';
 const EMOJIS = ['😂','🤣','😎','😭','❤️','😘','🤦🏻‍♀️','💃🏻','🔥','💀','👀','🎉','😡','🤯','👏'];
@@ -21,23 +22,22 @@ const clean = (s, n, d) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').tri
 
 let lib;
 function loadLib() {
-  return lib ||= window.Peer ? Promise.resolve() : new Promise((ok, fail) => {
+  return lib ||= window.mqtt ? Promise.resolve() : new Promise((ok, fail) => {
     const s = document.createElement('script');
-    s.src = 'vendor/peerjs.min.js'; s.onload = ok;
+    s.src = 'vendor/mqtt.min.js'; s.onload = ok;
     s.onerror = () => { s.remove(); lib = null; fail(new Error('Could not load the network library. Check your connection.')); };
     document.head.append(s);
   });
 }
-// Opens a PeerJS identity; rejects with err.type such as 'unavailable-id'.
+// Opens an address on the relay; rejects with err.type such as 'unavailable-id'.
 async function openPeer(id) {
   await loadLib();
   return new Promise((ok, fail) => {
-    const opts = window.LUDO_PEER_OPTS || {};
-    const peer = id ? new window.Peer(id, opts) : new window.Peer(opts);
-    const timer = setTimeout(() => { peer.destroy(); fail(new Error('No connection to the matchmaking server')); }, 12000);
+    const peer = new RelayPeer(id);
+    const timer = setTimeout(() => { peer.destroy(); fail(new Error('No connection to the game relay. Check your internet.')); }, 12000);
     const onError = e => {
       clearTimeout(timer); peer.destroy();
-      fail(Object.assign(new Error('No connection to the matchmaking server'), { type: e.type }));
+      fail(Object.assign(new Error('No connection to the game relay. Check your internet.'), { type: e.type }));
     };
     peer.on('error', onError);
     peer.once('open', () => { clearTimeout(timer); peer.off('error', onError); peer.on('error', () => {}); ok(peer); });
@@ -292,7 +292,7 @@ class HostSession extends Base {
     this.ending = true; // no new joins and no re-saving while saying goodbye
     for (const g of this.guests.values()) if (g.conn.open) g.conn.send({ t: 'closed' });
     save(null);
-    await wait(250); // let the goodbye go out
+    await wait(600); // let the goodbye go out
     this.close(true);
   }
   close(forGood) {

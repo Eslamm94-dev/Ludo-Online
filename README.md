@@ -4,12 +4,11 @@ A colourful online multiplayer Ludo game. The website is plain HTML, CSS and Jav
 
 ## Online play: nothing to set up
 
-Players connect browser to browser with [PeerJS](https://peerjs.com), like a peer-to-peer chess game.
+Phones talk through free public MQTT relays (EMQX and HiveMQ, both at once), so it works on Wi-Fi and mobile data with no account. Messages are encrypted with a key made from the room name or code; use an unusual friend-room name. These relays are free test services with no uptime guarantee.
 
 - **Friend room:** both type the same private name (or one opens the other's link). Whoever arrives first waits; the game starts when the second arrives. Anyone who knows the name can use it, so pick something unusual.
 - **Create Room:** 2–4 players with a code or link. A link asks for name and icon first.
 - The **room creator's phone is the referee**. Keeping your seat (← then *Keep Seat*, or the Back button) is fine; while the creator is in another app the game may pause. If the creator chooses *Leave*, or closes the page for long, the room stops.
-- Some strict networks block direct connections; try Wi-Fi or mobile data.
 
 The `supabase/` folder and `js/config.js` are from an earlier version and are not used now.
 
@@ -81,5 +80,5 @@ Music and all effects are generated in the browser by `js/audio.js`, so there ar
 ## Automated test
 
 ```bash
-cd tests && npm i --no-save peer playwright && npx playwright install chromium && node peer-e2e.mjs
+cd tests && npm i --no-save aedes@0.51 ws websocket-stream playwright && npx playwright install chromium && node peer-e2e.mjs
 ```

@@ -1,4 +1,4 @@
-// Online play in real browsers with a local PeerJS server. Needs: npm i --no-save peer playwright
+// Online play in real browsers with a local MQTT broker. Needs: npm i --no-save aedes@0.51 ws websocket-stream playwright
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -9,15 +9,17 @@ const web = http.createServer(async (q, r) => { const p = q.url.split('?')[0].sl
 await new Promise(o => web.listen(8788, o));
 let broker;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// A real MQTT broker over WebSocket, standing in for the public relays.
 async function startBroker() {
-  broker = spawn('node', ['-e', "require('peer').PeerServer({port:9000,host:'127.0.0.1',path:'/p'})"], { cwd: new URL('.', import.meta.url), stdio: 'ignore' });
-  await sleep(800);
+  const code = "const a=require('aedes')();const s=require('http').createServer();const ws=require('websocket-stream');ws.createServer({server:s},a.handle);s.listen(9001,'127.0.0.1')";
+  broker = spawn('node', ['-e', code], { cwd: new URL('.', import.meta.url), stdio: 'inherit' });
+  await sleep(900);
 }
 const stopBroker = () => broker.kill('SIGKILL');
-const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+const browser = await chromium.launch();
 async function player(name, url = 'http://localhost:8788/') {
   const context = await browser.newContext({ ...devices['Pixel 7'], permissions: ['clipboard-read', 'clipboard-write'] });
-  await context.addInitScript(() => { window.LUDO_PEER_OPTS = { host: '127.0.0.1', port: 9000, path: '/p', config: { iceServers: [] } }; });
+  await context.addInitScript(() => { window.LUDO_BROKERS = ['ws://127.0.0.1:9001', 'ws://127.0.0.1:9999']; }); // the second relay is dead on purpose
   const page = await context.newPage();
   page.on('dialog', d => d.accept());
   await page.goto(url);
