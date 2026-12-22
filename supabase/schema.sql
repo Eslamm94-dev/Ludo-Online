@@ -353,7 +353,7 @@ create or replace function public.my_room() returns uuid
 language sql stable security definer set search_path = public as $$
   select r.id from rooms r join players p on p.room_id = r.id
   where p.user_id = auth.uid() and not p.has_left
-    and (r.status = 'playing' or (r.status = 'lobby' and p.last_seen > now() - interval '45 seconds'))
+    and (r.status = 'playing' or (r.status = 'lobby' and p.last_seen > now() - interval '30 minutes'))
   order by r.updated_at desc limit 1
 $$;
 
@@ -445,7 +445,7 @@ language plpgsql security definer set search_path = public as $$
 declare uid uuid := ludo_uid(); me players;
 begin
   perform ludo_lock(p_room);
-  if not p_emoji = any(array['😂','🤣','😎','😭','❤️','🔥','💀','👀','🎉','😡','🤯','👏']) then
+  if not p_emoji = any(array['😂','🤣','😎','😭','❤️','😘','🤦🏻‍♀️','💃🏻','🔥','💀','👀','🎉','😡','🤯','👏']) then
     raise exception 'Unknown reaction'; end if;
   if exists(select 1 from reactions where room_id = p_room and user_id = uid
             and at > clock_timestamp() - interval '1200 milliseconds') then
@@ -523,8 +523,8 @@ begin
   elsif exists(select 1 from rooms where id = p_room for update skip locked) then
    select * into r from rooms where id = p_room;
    if r.status = 'lobby' then
-    if exists(select 1 from players where room_id = p_room and last_seen < now() - interval '45 seconds') then
-      delete from players where room_id = p_room and last_seen < now() - interval '45 seconds';
+    if exists(select 1 from players where room_id = p_room and last_seen < now() - interval '30 minutes') then
+      delete from players where room_id = p_room and last_seen < now() - interval '30 minutes';
       perform ludo_bump(p_room);
     end if;
     if not exists(select 1 from players where room_id = p_room and user_id = r.host
