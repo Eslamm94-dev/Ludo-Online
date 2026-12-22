@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ludo Party</title>
+  <meta name="theme-color" content="#4a1d96">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <main id="menu" class="screen">
+    <h1 class="logo"><span>L</span><span>U</span><span>D</span><span>O</span><em>PARTY 🎲</em></h1>
+    <section class="card">
+      <label class="field">Your nickname <input id="name" maxlength="16" autocomplete="nickname"></label>
+      <div id="avatars" class="avatars"></div>
+      <div class="menu-buttons">
+        <button id="btnOnline" class="btn blue">🌍 Play Online</button>
+        <button id="btnCreate" class="btn red">✨ Create Room</button>
+        <button id="btnJoin" class="btn green">🔑 Join Room</button>
+        <button id="btnLocal" class="btn yellow">📱 Play Locally</button>
+        <button class="btn ghost btnSettings">⚙️ Settings</button>
+      </div>
+    </section>
+  </main>
+
+  <main id="lobby" class="screen">
+    <section class="card wide">
+      <header class="bar"><button class="icon btnLeave" aria-label="Leave room">←</button><span class="status"></span><button class="icon btnSettings" aria-label="Settings">⚙️</button></header>
+      <p class="label">Room code</p>
+      <div class="code-row"><strong id="roomCode">-----</strong><button id="btnCopy" class="btn ghost small">📋 Invite</button></div>
+      <p id="lobbyInfo" class="label"></p>
+      <div id="slots" class="slots"></div>
+      <div class="row"><button id="btnReady" class="btn green">I'm ready!</button><button id="btnStart" class="btn red">Start game</button></div>
+    </section>
+  </main>
+
+  <main id="game" class="screen">
+    <header class="bar top">
+      <button class="icon btnLeave" aria-label="Leave game">←</button>
+      <span class="status"></span>
+      <span class="spacer"></span>
+      <button class="icon btnMute" aria-label="Mute">🔊</button>
+      <button class="icon btnSettings" aria-label="Settings">⚙️</button>
+    </header>
+    <div id="players" class="players"></div>
+    <div id="boardHost" class="board-host"></div>
+    <div class="controls">
+      <button id="btnEmoji" class="fab" aria-label="Send a reaction">😂</button>
+      <div class="dice-area">
+        <button id="die" class="die" aria-label="Roll the dice">
+          <span id="cube" class="cube">
+            <span class="face f1"><i></i></span><span class="face f2"><i></i><i></i></span><span class="face f3"><i></i><i></i><i></i></span>
+            <span class="face f4"><i></i><i></i><i></i><i></i></span><span class="face f5"><i></i><i></i><i></i><i></i><i></i></span><span class="face f6"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </span>
+        </button>
+        <div class="turn-box"><span id="turnText" aria-live="polite"></span><button id="btnRoll" class="btn turn">ROLL</button><span id="clock"></span></div>
+      </div>
+      <button id="btnChat" class="fab" aria-label="Open chat">💬<b id="unread" hidden></b></button>
+      <div id="picker" class="picker" hidden></div>
+    </div>
+    <aside id="chat" class="chat">
+      <header><b>💬 Chat</b><button id="btnCloseChat" class="icon" aria-label="Close chat">✕</button></header>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div id="quick" class="quick"></div>
+      <form id="chatForm"><input id="chatInput" maxlength="200" placeholder="Say something…" autocomplete="off" aria-label="Chat message" enterkeyhint="send"><button class="btn blue small">Send</button></form>
+    </aside>
+  </main>
+
+  <dialog id="dlgQuick"><form id="formQuick">
+    <h2>Find a match</h2>
+    <div class="seg" id="quickCount"><button type="button" data-n="2" aria-pressed="true">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button></div>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn blue">Search</button></div>
+  </form></dialog>
+  <dialog id="dlgCreate"><form id="formCreate">
+    <h2>New private room</h2>
+    <div class="seg" id="createCount"><button type="button" data-n="2" aria-pressed="false">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="true">4</button></div>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Create</button></div>
+  </form></dialog>
+  <dialog id="dlgJoin"><form id="formJoin">
+    <h2>Join a room</h2>
+    <input id="code" class="code-input" maxlength="5" placeholder="CODE" required autocapitalize="characters" autocomplete="off" aria-label="Room code">
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn green">Join</button></div>
+  </form></dialog>
+  <dialog id="dlgLocal"><form id="formLocal">
+    <h2>Pass &amp; play</h2>
+    <div class="seg" id="localCount"><button type="button" data-n="2" aria-pressed="true">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button></div>
+    <div id="localNames" class="names"></div>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn yellow">Start</button></div>
+  </form></dialog>
+  <dialog id="dlgSettings">
+    <h2>Sound</h2>
+    <label class="field">🎵 Music <input type="range" id="volMusic" min="0" max="1" step="0.05"></label>
+    <label class="field">🔔 Effects <input type="range" id="volSfx" min="0" max="1" step="0.05"></label>
+    <div class="row"><button class="btn ghost btnMute">🔊</button><button class="btn blue" data-close>Done</button></div>
+  </dialog>
+  <dialog id="dlgResults">
+    <div class="trophy">🏆</div>
+    <h2 id="winner"></h2>
+    <ol id="ranking"></ol>
+    <div class="row"><button id="btnMenu" class="btn ghost">Main menu</button><button id="btnAgain" class="btn green">Play again</button></div>
+  </dialog>
+
+  <div id="reactions" aria-hidden="true"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <div id="banner" role="status"></div>
+  <div id="toasts" role="status"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

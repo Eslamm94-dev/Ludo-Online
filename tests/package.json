@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "bash setup-db.sh",
+    "parity": "node parity.mjs",
+    "e2e": "node e2e.mjs",
+    "serve": "node devserver.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
