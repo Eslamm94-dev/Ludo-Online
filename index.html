@@ -16,9 +16,14 @@
     <section class="card">
       <label class="field">Your nickname <input id="name" maxlength="16" autocomplete="nickname"></label>
       <div id="avatars" class="avatars"></div>
+      <form id="formFriend" class="friend">
+        <label class="field" for="friendName">⭐ Friend room — no code needed</label>
+        <input id="friendName" maxlength="24" placeholder="private room name, e.g. ahmed-and-me" autocomplete="off" autocapitalize="none">
+        <div class="friend-buttons"><button class="btn red">💞 Play with my friend</button><button type="button" id="friendShare" class="btn ghost">📋 Copy link</button></div>
+      </form>
       <div class="menu-buttons">
         <button id="btnRejoin" class="btn blue" hidden>↩️ Return to Room</button>
-        <button id="btnCreate" class="btn red">⚔️ Create Friend Room</button>
+        <button id="btnCreate" class="btn red">✨ Create Room</button>
         <button id="btnJoin" class="btn green">🔑 Join Room</button>
         <button id="btnLocal" class="btn yellow">📱 Play Locally</button>
         <button class="btn ghost btnSettings">⚙️ Settings</button>
@@ -30,7 +35,7 @@
     <section class="card wide">
       <header class="bar"><button class="icon btnLeave" aria-label="Leave room">←</button><span class="status"></span><button class="icon btnSettings" aria-label="Settings">⚙️</button></header>
       <p class="challenge-badge">⚔️ Private Friend Challenge</p>
-      <p class="label">Room code</p>
+      <p class="label" id="codeLabel">Room code</p>
       <div class="code-row"><strong id="roomCode">-----</strong></div>
       <div class="share-row">
         <a id="btnWhatsApp" class="btn whatsapp small" target="_blank" rel="noopener noreferrer">💚 WhatsApp</a>
@@ -84,6 +89,13 @@
     <input id="code" class="code-input" maxlength="5" placeholder="CODE" required autocapitalize="characters" autocomplete="off" aria-label="Room code">
     <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn green">Join</button></div>
   </form></dialog>
+  <dialog id="dlgInvite"><form id="formInvite">
+    <h2>You're invited! 🎲</h2>
+    <p class="label" id="inviteInfo"></p>
+    <label class="field">Your name <input id="inviteName" maxlength="16" required autocomplete="nickname"></label>
+    <div id="inviteAvatars" class="avatars"></div>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn green">Join game</button></div>
+  </form></dialog>
   <dialog id="dlgLocal"><form id="formLocal">
     <h2>Pass &amp; play</h2>
     <div class="seg" id="localCount"><button type="button" data-n="2" aria-pressed="true">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button></div>
@@ -116,7 +128,6 @@
   <canvas id="confetti" aria-hidden="true"></canvas>
   <div id="banner" role="status"></div>
   <div id="toasts" role="status"></div>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" data-peerjs="1"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

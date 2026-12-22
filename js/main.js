@@ -1,5 +1,6 @@
 // Screens and user interaction. Game decisions come from a session (net.js).
-import { OnlineSession, LocalSession, isConfigured, getSavedRoom } from './net.js';
+import { Online, LocalSession, savedRoom } from './net.js';
+import { cleanRoomName, isFriend } from './peer.js';
 import { Board, COLORS } from './board.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
@@ -17,7 +18,7 @@ const store = {
 
 const profile = store.get('ludo-profile', { name: 'Player' + Math.floor(Math.random() * 900 + 100), avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)] });
 let session = null, snap = null, board = null;
-let shownSeq = 0, shownGame = -1, shownState = null, animating = false, pending = false, unread = 0, autoMoved = -1, turnShown = null, resultsShown = -1, turnAge = 0, snapAt = 0;
+let parked = false, shownSeq = 0, shownGame = -1, shownState = null, animating = false, pending = false, unread = 0, autoMoved = -1, turnShown = null, resultsShown = -1, turnAge = 0, snapAt = 0;
 
 function show(screen) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === screen));
@@ -31,16 +32,22 @@ async function guard(btn, fn) {
 }
 
 /* ---------- profile and menu ---------- */
-$('name').value = profile.name;
-$('name').oninput = () => { profile.name = $('name').value.trim().slice(0, 16) || 'Player'; store.set('ludo-profile', profile); };
-for (const a of AVATARS) {
-  const b = make('button', 'avatar', a);
-  b.setAttribute('aria-label', 'Avatar ' + a);
-  b.onclick = () => { profile.avatar = a; store.set('ludo-profile', profile); markAvatar(); };
-  $('avatars').append(b);
+function setName(v) {
+  profile.name = v.trim().slice(0, 16) || 'Player';
+  store.set('ludo-profile', profile);
 }
-const markAvatar = () => [...$('avatars').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === profile.avatar));
+function markAvatar() {
+  document.querySelectorAll('.avatar').forEach(b => b.setAttribute('aria-pressed', b.textContent === profile.avatar));
+}
+for (const host of ['avatars', 'inviteAvatars']) for (const a of AVATARS) {
+  const b = make('button', 'avatar', a);
+  b.type = 'button'; b.setAttribute('aria-label', 'Avatar ' + a);
+  b.onclick = () => { profile.avatar = a; store.set('ludo-profile', profile); markAvatar(); };
+  $(host).append(b);
+}
 markAvatar();
+$('name').value = profile.name;
+$('name').oninput = () => setName($('name').value);
 
 const chosen = id => +$(id).querySelector('[aria-pressed=true]').dataset.n;
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
@@ -62,20 +69,84 @@ function renderLocalNames() {
 const open = id => $(id).showModal();
 document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
-$('btnRejoin').onclick = e => guard(e.currentTarget, async () => {
-  const s = await OnlineSession.resume();
-  if (s) { fx.toast('Welcome back!'); begin(s); }
-  else { $('btnRejoin').hidden = true; error(new Error('That room is no longer active.')); }
-});
-$('btnCreate').onclick = () => isConfigured() ? open('dlgCreate') : needSetup();
-$('btnJoin').onclick = () => isConfigured() ? open('dlgJoin') : needSetup();
+$('btnRejoin').onclick = e => {
+  if (session && parked) return unpark();
+  guard(e.currentTarget, async () => {
+    const s = await Online.resume();
+    if (s) { fx.toast('Welcome back!'); await begin(s); }
+    else { refreshRejoinButton(); throw new Error('That room is no longer active.'); }
+  });
+};
+$('btnCreate').onclick = () => open('dlgCreate');
+$('btnJoin').onclick = () => open('dlgJoin');
 $('btnLocal').onclick = () => { renderLocalNames(); open('dlgLocal'); };
-const needSetup = () => error(new Error('Online play needs your free Supabase keys in js/config.js (see README). Try Play Locally!'));
-const enter = (dlg, make_) => async e => { e.preventDefault(); guard(e.submitter, async () => { const s = await make_(); $(dlg).close(); begin(s); }); };
-$('formCreate').onsubmit = enter('dlgCreate', () => OnlineSession.create(profile, chosen('createCount')));
-$('formJoin').onsubmit = enter('dlgJoin', () => OnlineSession.join(profile, $('code').value));
+const enter = (dlg, make_) => async e => { e.preventDefault(); guard(e.submitter, async () => { const s = await make_(); $(dlg).close(); await begin(s); }); };
+$('formCreate').onsubmit = enter('dlgCreate', () => startRoom(() => Online.create(profile, chosen('createCount'))));
+$('formJoin').onsubmit = enter('dlgJoin', () => startRoom(() => Online.join(profile, $('code').value)));
+
+// Leaving a parked room for another one quits it properly first.
+async function startRoom(open_) {
+  if (session) { const old = session; session = null; parked = false; await old.leave().catch(() => old.close()); }
+  return open_();
+}
+
+/* ---------- friend room and invite links ---------- */
+const inviteLink = code => {
+  const url = new URL(location.href); url.search = ''; url.hash = '';
+  const me = new URLSearchParams(location.search).get('player');
+  if (me) url.searchParams.set('player', me);
+  url.searchParams.set(isFriend(code) ? 'friend' : 'room', isFriend(code) ? code.slice(2) : code);
+  return url.href;
+};
+// Copies the link and nothing else.
+async function copyLink(link) {
+  try { await navigator.clipboard.writeText(link); }
+  catch {
+    const ta = make('textarea'); ta.value = link; ta.style.cssText = 'position:fixed;opacity:0';
+    (document.querySelector('dialog[open]') || document.body).append(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  fx.toast('Link copied!');
+}
+function friendWord() {
+  const word = cleanRoomName($('friendName').value);
+  if (word.length < 3) { error(new Error('Type a room name first (3+ English letters or numbers).')); return null; }
+  $('friendName').value = word; store.set('ludo-friend', word);
+  return word;
+}
+$('friendName').value = store.get('ludo-friend', '');
+$('friendShare').onclick = () => { const w = friendWord(); if (w) copyLink(inviteLink('f-' + w)); };
+$('formFriend').onsubmit = e => {
+  e.preventDefault();
+  const word = friendWord();
+  if (!word) return;
+  if (parked && snap?.room.code === 'f-' + word) return unpark();
+  guard(e.submitter, async () => begin(await startRoom(() => Online.friend(profile, word))));
+};
+
+const params = new URLSearchParams(location.search);
+const invite = params.get('friend') ? { friend: cleanRoomName(params.get('friend')) } : params.get('room') ? { room: params.get('room').trim().toUpperCase() } : null;
+function askWhoYouAre() {
+  $('inviteName').value = /^Player\d*$/.test(profile.name) ? '' : profile.name;
+  $('inviteInfo').textContent = invite.friend ? `Friend room “${invite.friend}”` : `Room ${invite.room}`;
+  markAvatar();
+  open('dlgInvite');
+}
+$('formInvite').onsubmit = e => {
+  e.preventDefault();
+  setName($('inviteName').value); $('name').value = profile.name;
+  if (invite.friend) { $('friendName').value = invite.friend; store.set('ludo-friend', invite.friend); }
+  guard(e.submitter, async () => {
+    const s = await startRoom(() => invite.friend ? Online.friend(profile, invite.friend) : Online.join(profile, invite.room));
+    $('dlgInvite').close();
+    await begin(s);
+  });
+};
+
 $('formLocal').onsubmit = e => {
   e.preventDefault(); $('dlgLocal').close();
+  if (session) session.leave().catch(() => {});
+  session = null;
   begin(new LocalSession([...$('localNames').querySelectorAll('input')].map((inp, i) => ({
     seat: +inp.dataset.seat, nickname: inp.value.trim() || 'Player ' + (i + 1), avatar: i === 0 ? profile.avatar : AVATARS[(AVATARS.indexOf(profile.avatar) + i * 3) % AVATARS.length],
   }))));
@@ -98,13 +169,16 @@ addEventListener('click', e => { if (e.target.closest('button')) audio.play('cli
 /* ---------- session lifecycle ---------- */
 function begin(s) {
   session?.close();
-  session = s; snap = null; shownGame = -1; shownState = null; animating = false; pending = false; unread = 0; resultsShown = -1;
+  session = s; snap = null; parked = false;
+  if (history.state?.room !== true) history.pushState({ room: true }, ''); shownGame = -1; shownState = null; animating = false; pending = false; unread = 0; resultsShown = -1;
   delete $('slots').dataset.key; delete $('players').dataset.key;
   $('messages').replaceChildren(); $('reactions').replaceChildren(); setUnread(0); toggleChat(false);
   document.body.classList.toggle('local', !s.online);
   setStatus(s.online ? 'connecting' : 'local');
   s.start(onSnapshot, status => {
-    if (status === 'gone') { error(new Error('You are no longer in that room')); toMenu(); }
+    if (session !== s) return;
+    if (status === 'gone') { error(new Error('The room has closed')); toMenu(); }
+    else if (status === 'moved') rejoinFriend(snap.room.code);
     else setStatus(status);
   });
 }
@@ -112,23 +186,38 @@ function setStatus(st) {
   const label = { online: '● Connected', offline: '● Reconnecting…', connecting: '● Connecting…', local: '● Local game' }[st];
   document.querySelectorAll('.status').forEach(n => { n.textContent = label; n.dataset.state = st; });
 }
+// The friend became the room's referee while we were away: join them.
+async function rejoinFriend(code) {
+  session = null;
+  try { await begin(await Online.friend(profile, code.slice(2))); }
+  catch (e) { error(e); toMenu(); }
+}
 function refreshRejoinButton() {
-  const saved = getSavedRoom();
-  const btn = $('btnRejoin');
-  if (!btn) return;
-  if (isConfigured() && saved?.id) {
-    btn.hidden = false;
-    btn.textContent = saved.code ? `↩️ Return to Room ${saved.code}` : '↩️ Return to Your Room';
-  } else {
-    btn.hidden = true;
-  }
+  const code = session && parked ? snap?.room.code : savedRoom()?.code;
+  $('btnRejoin').hidden = !code;
+  if (code) $('btnRejoin').textContent = code === 'LOCAL' ? '↩️ Return to Game' : `↩️ Return to Room ${isFriend(code) ? code.slice(2) : code}`;
 }
+function closeDialogs() { document.querySelectorAll('dialog[open]').forEach(d => d.close()); }
 function toMenu() {
-  session?.close(); session = null; snap = null;
-  $('dlgResults').close(); $('dlgLeave').close(); $('reactions').replaceChildren();
+  session?.close(); session = null; snap = null; parked = false;
+  closeDialogs(); $('reactions').replaceChildren();
   refreshRejoinButton();
-  show('menu'); refreshRejoinButton();
+  show('menu');
 }
+// Go to the menu but stay connected, so the room stays alive and you can return.
+function park() {
+  if (!session || parked) return;
+  parked = true;
+  closeDialogs(); toggleChat(false); $('reactions').replaceChildren();
+  refreshRejoinButton();
+  show('menu');
+}
+function unpark() {
+  parked = false; shownGame = -1; resultsShown = -1;
+  if (history.state?.room !== true) history.pushState({ room: true }, '');
+  onSnapshot({ ...snap, messages: [], reactions: [] });
+}
+addEventListener('popstate', park); // the phone's Back button keeps your seat too
 async function leave() {
   const s = session;
   if (!s) return toMenu();
@@ -137,25 +226,19 @@ async function leave() {
 }
 document.querySelectorAll('.btnLeave').forEach(b => b.onclick = () => {
   if (!session?.online) { leave(); return; }
-  $('leaveMsg').textContent = snap?.room.status === 'playing'
-    ? 'Keep your seat to come back anytime (like after checking WhatsApp), or Leave to forfeit.'
-    : 'Keep your seat in this friend room so you can come right back, or Leave to close your spot.';
+  const hosting = snap?.room.host === snap?.me;
+  $('leaveMsg').textContent = 'Keep your seat to come back any time.' + (hosting ? ' Your phone runs this room, so leaving closes it for everyone.' : ' Leave gives up your seat.');
   open('dlgLeave');
 });
-$('btnKeepSeat').onclick = () => {
-  $('dlgLeave').close();
-  toMenu(); // closes local listeners WITHOUT calling leave_room()!
-};
-$('btnForfeit').onclick = () => {
-  $('dlgLeave').close();
-  leave();
-};
+$('btnKeepSeat').onclick = park;
+$('btnForfeit').onclick = () => { $('dlgLeave').close(); leave(); };
 
 function onSnapshot(s) {
   if (!session) return;
   const first = !snap;
   snap = s; turnAge = s.room.turnAge || 0; snapAt = Date.now();
   addMessages(s.messages, first);
+  if (parked) return;
   for (const r of s.reactions) { fx.react(r.emoji, r.nickname, COLORS[r.seat].dark); audio.play('emoji'); }
   if (s.room.status === 'lobby') { show('lobby'); renderLobby(); return; }
   if (s.room.game !== shownGame) startBoard();
@@ -173,13 +256,14 @@ function replaceIfChanged(host, nodes) {
 /* ---------- lobby ---------- */
 function renderLobby() {
   const { room, players, me } = snap, mine = players.find(p => p.userId === me), host = room.host === me;
-  $('roomCode').textContent = room.code;
-  const inviteUrl = new URL(location.href); inviteUrl.search = ''; inviteUrl.searchParams.set('room', room.code);
-  const waText = encodeURIComponent(inviteUrl.href);
-  $('btnWhatsApp').href = `https://wa.me/?text=${waText}`;
-  $('lobbyInfo').textContent = room.maxPlayers === 2
-    ? (players.length < 2 ? 'Send the WhatsApp link to challenge your friend!' : 'Friend joined! Ready up and play.')
+  const friend = isFriend(room.code);
+  $('codeLabel').textContent = friend ? 'Friend room' : 'Room code';
+  $('roomCode').textContent = friend ? room.code.slice(2) : room.code;
+  $('btnWhatsApp').href = `https://wa.me/?text=${encodeURIComponent(inviteLink(room.code))}`;
+  $('lobbyInfo').textContent = friend ? 'Waiting for your friend to open your link or type the same room name. The game starts by itself.'
+    : room.maxPlayers === 2 ? (players.length < 2 ? 'Send the link to your friend!' : 'Friend joined! Ready up and play.')
     : `${players.length}/${room.maxPlayers} friends in room. Share the link!`;
+  if (host) $('lobbyInfo').textContent += ' Your phone runs the room, so come back here after sending.';
   const seatsToShow = room.maxPlayers === 2 ? [0, 2] : [0, 1, 2, 3];
   $('slots').classList.toggle('duel', room.maxPlayers === 2);
   const makeSlot = seat => {
@@ -198,34 +282,15 @@ function renderLobby() {
   replaceIfChanged($('slots'), nodes);
   $('btnReady').hidden = host;
   $('btnReady').textContent = mine?.ready ? 'Not ready' : "I'm ready!";
-  $('btnStart').hidden = !host;
+  $('btnStart').hidden = !host || friend;
+  if (friend) $('btnReady').hidden = true;
   const can = players.length >= 2 && players.every(p => p.userId === room.host || p.ready);
   $('btnStart').disabled = !can;
   $('btnStart').textContent = players.length < 2 ? 'Waiting for players…' : can ? 'Start game 🚀' : 'Waiting for ready…';
 }
 $('btnReady').onclick = e => guard(e.currentTarget, () => session.ready(!snap.players.find(p => p.userId === snap.me).ready));
 $('btnStart').onclick = async () => { $('btnStart').disabled = true; try { await session.startGame(); } catch (e) { error(e); renderLobby(); } };
-$('btnCopy').onclick = async () => {
-  const url = new URL(location.href); url.search = ''; url.searchParams.set('room', snap.room.code);
-  const link = url.href;
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(link);
-    } else {
-      throw new Error('fallback');
-    }
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = link;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.append(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch {}
-    ta.remove();
-  }
-  fx.toast('Link copied!');
-};
+$('btnCopy').onclick = () => copyLink(inviteLink(snap.room.code));
 
 /* ---------- game ---------- */
 function startBoard() {
@@ -246,10 +311,11 @@ const who = seat => snap.players.find(p => p.seat === seat) || { nickname: COLOR
 // Plays new events one by one, then settles on the authoritative state.
 async function pump() {
   if (animating || !snap?.room.state) return;
+  if (parked) return;
   animating = true;
   const game = shownGame;
   renderGame();
-  while (snap && shownGame === game) {
+  while (snap && shownGame === game && !parked) {
     const state = snap.room.state;
     const events = state.events.filter(e => e.seq > shownSeq);
     if (!events.length) break;
@@ -258,7 +324,8 @@ async function pump() {
     shownSeq = ev.seq;
     await playEvent(ev);
   }
-  if (snap && shownGame === game) {
+  if (parked) animating = false;
+  else if (snap && shownGame === game) {
     shownState = structuredClone(snap.room.state);
     board.layout(shownState.tokens, shownState.seats);
     animating = false;
@@ -422,7 +489,7 @@ function addMessages(list, history) {
     d.append(head, make('div', 'body', m.body));
     d.style.setProperty('--c', COLORS[m.seat].main);
     box.append(d);
-    if (session.online && !mine && !history) {
+    if (session.online && !mine && !history && !parked) {
       audio.play('chat');
       if (!chatVisible()) { setUnread(unread + 1); fx.toast(`💬 ${m.nickname}: ${m.body.slice(0, 40)}`); }
     }
@@ -461,12 +528,11 @@ addEventListener('offline', () => session?.online && setStatus('offline'));
 
 /* ---------- boot ---------- */
 show('menu');
-const invite = new URLSearchParams(location.search).get('room');
-if (invite && !session) {
-  $('code').value = invite.toUpperCase();
-  open('dlgJoin');
-} else if (isConfigured()) {
-  OnlineSession.resume().then(s => {
-    if (s && !session) { fx.toast('Reconnected to your game'); begin(s); }
-  }).catch(() => { refreshRejoinButton(); });
+refreshRejoinButton();
+const saved = savedRoom();
+const wanted = invite && (invite.friend ? 'f-' + invite.friend : invite.room);
+if (invite && saved?.code !== wanted) askWhoYouAre();   // new link: ask name and icon first
+else if (saved) {                                       // reload: go straight back to your seat
+  Online.resume().then(s => { if (!s) return; if (session) s.close(); else { fx.toast('Reconnected to your game'); begin(s); } })
+    .catch(e => { error(e); refreshRejoinButton(); if (invite) askWhoYouAre(); });
 }

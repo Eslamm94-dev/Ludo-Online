@@ -269,3 +269,14 @@ body.quake .board-host { animation: shake .12s 4; }
   .slots.duel { grid-template-columns: 1fr; }
   .vs-pill { justify-self: center; }
 }
+
+/* friend room card on the menu */
+.friend { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding: 12px; border-radius: 20px; background: #f7f3ff; border: 2px solid var(--line); }
+.friend-buttons { display: flex; gap: 8px; }
+.friend-buttons .btn:first-child { flex: 1; }
+.friend-buttons .btn { font-size: 14px; padding: 10px 12px; }
+#dlgInvite .label { margin: -8px 0 10px; }
+
+/* An edge-on 3D layer can swallow taps far outside the die, so only the button is tappable. */
+.cube, .cube * { pointer-events: none; }
+.menu-buttons #btnLocal, .menu-buttons #btnRejoin { grid-column: 1 / -1; }

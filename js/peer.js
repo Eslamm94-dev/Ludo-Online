@@ -4,10 +4,11 @@
 import * as R from './rules.js';
 
 const PREFIX = 'ludoparty-em94-';
-const EMOJIS = ['😂','🤣','😎','😭','❤️','🔥','💀','👀','🎉','😡','🤯','👏'];
+const EMOJIS = ['😂','🤣','😎','😭','❤️','😘','🤦🏻‍♀️','💃🏻','🔥','💀','👀','🎉','😡','🤯','👏'];
 const slot = new URLSearchParams(location.search).get('player') || '';
 const KEY = 'ludo-peer' + slot, ID_KEY = 'ludo-peer-id' + slot;
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+export const savedRoom = () => { const s = load(); return s && Date.now() - s.at < 6 * 3600e3 ? { ...s, code: s.role === 'host' ? s.room.code : s.code } : null; };
 const save = v => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} };
 function myId() {
   let id; try { id = localStorage.getItem(ID_KEY); } catch {}
@@ -15,6 +16,7 @@ function myId() {
   return id;
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+export const isFriend = code => String(code).startsWith('f-');
 const clean = (s, n, d) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) || d;
 
 let lib;
@@ -33,11 +35,12 @@ async function openPeer(id) {
     const opts = window.LUDO_PEER_OPTS || {};
     const peer = id ? new window.Peer(id, opts) : new window.Peer(opts);
     const timer = setTimeout(() => { peer.destroy(); fail(new Error('No connection to the matchmaking server')); }, 12000);
-    peer.once('open', () => { clearTimeout(timer); ok(peer); });
-    peer.once('error', e => {
+    const onError = e => {
       clearTimeout(timer); peer.destroy();
       fail(Object.assign(new Error('No connection to the matchmaking server'), { type: e.type }));
-    });
+    };
+    peer.on('error', onError);
+    peer.once('open', () => { clearTimeout(timer); peer.off('error', onError); peer.on('error', () => {}); ok(peer); });
   });
 }
 
@@ -51,6 +54,19 @@ export class Room {
   join(uid, nickname, avatar) {
     const old = this.get(uid);
     if (old) { old.seen = Date.now(); return; }
+    if (this.status !== 'lobby') {
+      const nick = clean(nickname, 16, 'Player');
+      const away = p => p.userId !== this.host && (p.left || !this.online(p));
+      const same = p => p.nickname.toLowerCase() === nick.toLowerCase();
+      // Take back a seat: your own, one with your name, or (friend room) your absent friend's.
+      const seat = this.players.find(p => p.userId === uid)
+        || this.players.find(p => away(p) && same(p)) || (isFriend(this.code) && this.players.find(away));
+      if (seat && (!seat.left || this.status === 'finished')) {
+        Object.assign(seat, { userId: uid, nickname: nick, avatar: clean(avatar, 8, '🦊'), left: false, seen: Date.now() });
+        if (isFriend(this.code) && this.status === 'finished') this.begin();
+        return;
+      }
+    }
     if (this.status !== 'lobby') throw new Error('That game has already started');
     this.players = this.players.filter(p => p.userId !== uid && !p.left);
     if (this.players.length >= this.max) throw new Error('That room is full');
@@ -124,7 +140,8 @@ export class Room {
   tick() {
     const now = Date.now();
     if (this.status === 'lobby') {
-      this.players = this.players.filter(p => p.userId === this.host || now - p.seen < 45000);
+      // generous: people leave the browser to send links
+      this.players = this.players.filter(p => p.userId === this.host || now - p.seen < 30 * 60e3);
     } else if (this.status === 'playing') {
       const cur = this.players.find(p => p.seat === this.state.turn);
       const waited = now - this.turnAt;
@@ -186,9 +203,28 @@ class HostSession extends Base {
       conn.on('data', m => this.receive(conn, m));
     });
     peer.on('disconnected', () => { if (!this.closed && !peer.destroyed) { this.onStatus?.('offline'); setTimeout(() => this.refresh(), 1500); } });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id' && this.peer === peer) { peer.destroy(); this.lost(); }
+    });
+  }
+  // Someone else now holds this room's address.
+  lost() {
+    if (this.closed) return;
+    if (isFriend(this.room.code)) { this.onStatus?.('moved'); this.close(); } // join them instead
+    else this.onStatus?.('offline');
+  }
+  async rebuild() {
+    if (this.rebuilding) return;
+    this.rebuilding = true;
+    try {
+      const peer = await openPeer(PREFIX + this.room.code);
+      if (this.closed) peer.destroy();
+      else { this.peer = peer; this.listen(peer); this.publish(); }
+    } catch (e) { if (e.type === 'unavailable-id') this.lost(); }
+    this.rebuilding = false;
   }
   receive(conn, m) {
-    if (this.closed || !m || typeof m !== 'object') return;
+    if (this.closed || this.ending || !m || typeof m !== 'object') return;
     if (m.t === 'hello') {
       const uid = String(m.uid);
       if (uid === this.uid) return conn.send({ t: 'reject', error: 'That is your own room. Use ?player=2 to test on one device.' });
@@ -215,27 +251,45 @@ class HostSession extends Base {
   }
   start(onSnapshot, onStatus) {
     this.onSnapshot = onSnapshot; this.onStatus = onStatus;
-    let beat = 0;
-    this.timer = setInterval(() => { if (this.room.tick() || ++beat % 2 === 0) this.publish(); }, 1000);
+    let beat = 0, last = Date.now(), hidden = 0;
+    this.timer = setInterval(() => {
+      const now = Date.now();
+      // The phone froze this page (screen off, another app): don't punish anyone for that time.
+      if (now - last > 5000) { this.room.players.forEach(p => { p.seen = now; }); this.room.turnAt = now; }
+      last = now;
+      if (this.peer.destroyed || this.peer.disconnected) this.refresh();
+      if (this.room.tick() || ++beat % 2 === 0) this.publish();
+    }, 1000);
     this.watch();
+    // Back from another app: register the room address again, the old socket may be silently dead.
+    this.hide = () => {
+      if (document.visibilityState === 'hidden') hidden = Date.now();
+      else if (hidden && Date.now() - hidden > 3000 && !this.peer.destroyed) {
+        hidden = 0;
+        try { this.peer.disconnect(); this.peer.reconnect(); } catch {}
+      }
+    };
+    document.addEventListener('visibilitychange', this.hide);
     this.publish();
   }
   publish() {
-    if (this.closed || !this.onSnapshot) return;
+    if (this.closed || this.ending || !this.onSnapshot) return;
     for (const [uid, g] of this.guests) if (g.conn.open) g.conn.send({ t: 'snap', snap: this.room.snapshot(uid, g.cursor) });
     save({ role: 'host', at: Date.now(), room: this.room });
-    this.onStatus(this.peer.disconnected ? 'offline' : 'online');
+    this.onStatus(this.peer.disconnected || this.peer.destroyed ? 'offline' : 'online');
     this.onSnapshot(this.room.snapshot(this.uid, this.cursor));
   }
   refresh() {
     if (this.closed) return;
-    if (this.peer.disconnected && !this.peer.destroyed) { try { this.peer.reconnect(); } catch {} }
+    if (this.peer.destroyed) this.rebuild();
+    else if (this.peer.disconnected) { try { this.peer.reconnect(); } catch {} }
     this.publish();
   }
   async act(name, args) {
     try { this.room.act(this.uid, name, args); } finally { this.publish(); }
   }
   async leave() {
+    this.ending = true; // no new joins and no re-saving while saying goodbye
     for (const g of this.guests.values()) if (g.conn.open) g.conn.send({ t: 'closed' });
     save(null);
     await wait(250); // let the goodbye go out
@@ -245,6 +299,7 @@ class HostSession extends Base {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.timer); this.unwatch();
+    document.removeEventListener('visibilitychange', this.hide);
     this.peer.destroy();
     if (forGood) save(null);
   }
@@ -327,9 +382,9 @@ class GuestSession extends Base {
   }
 }
 
-async function host(code, profile, max, isPublic) {
+async function host(code, profile, max, autoStart) {
   const peer = await openPeer(PREFIX + code);
-  const room = Room.create(code, max, isPublic, myId());
+  const room = Room.create(code, max, autoStart, myId());
   room.join(room.host, profile.name, profile.avatar);
   return new HostSession(peer, room);
 }
@@ -338,6 +393,8 @@ async function join(code, profile) {
   await s.connect();
   return s;
 }
+
+export const cleanRoomName = w => String(w || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+|[-_]+$/g, '').slice(0, 24);
 
 export const PeerSession = {
   async create(profile, max) {
@@ -348,37 +405,63 @@ export const PeerSession = {
       catch (e) { if (e.type !== 'unavailable-id' || i > 3) throw e; }
     }
   },
-  join: (profile, code) => join(code.trim().toUpperCase(), profile),
-  // No server keeps a room list, so public rooms live at a few well-known addresses.
-  async quick(profile, size) {
-    for (let n = 1; n <= 6; n++) {
-      const code = `QQ${size}X${n}`;
+  async join(profile, code) {
+    code = code.trim().toUpperCase();
+    // The host may be in WhatsApp sending the link: keep trying for a little while.
+    for (let i = 0; ; i++) {
       try { return await join(code, profile); }
       catch (e) {
-        if (e.type !== 'peer-unavailable') continue; // full, already playing or unreachable
-        try { return await host(code, profile, size, true); }
-        catch (err) { if (err.type !== 'unavailable-id') throw err; n--; await wait(1000); }
+        if (e.type === 'rejected' || i >= 3) {
+          if (e.type === 'peer-unavailable') e.message = 'Room not found. Ask your friend to open the game, then try again.';
+          throw e;
+        }
+        await wait(2500);
       }
     }
-    throw new Error('No open match right now. Try Create Room and invite friends.');
   },
-  // Gets you back after a reload.
-  async resume(invite) {
-    const s = load();
-    if (!s || Date.now() - s.at > 10 * 60e3) return null;
-    const code = s.role === 'host' ? s.room.code : s.code;
-    if (invite && invite.toUpperCase() !== code) return null;
+  // Two friends, one private name: whoever arrives first waits, the other joins, the game starts.
+  async friend(profile, word) {
+    const code = 'f-' + cleanRoomName(word);
+    if (code.length < 5) throw new Error('Pick a room name with at least 3 letters or numbers.');
+    let failure;
+    for (let i = 0; i < 6; i++) {
+      try { return await join(code, profile); }
+      catch (e) {
+        failure = e;
+        if (e.type === 'rejected') throw e;
+        if (e.type === 'peer-unavailable') {
+          try { return await host(code, profile, 2, true); }
+          catch (err) { failure = err; if (err.type !== 'unavailable-id') throw err; }
+        }
+        await wait(2000);
+      }
+    }
+    throw new Error("Your friend's phone is not answering. Ask them to open the game. (" + failure.message + ')');
+  },
+  // Gets you back into the last room after a reload or a closed tab.
+  async resume() {
+    const s = savedRoom();
+    if (!s) return null;
     if (s.role === 'guest') {
-      try { return await join(code, s.profile); } catch (e) { save(null); return null; }
+      if (isFriend(s.code)) return this.friend(s.profile, s.code.slice(2));
+      try { return await join(s.code, s.profile); }
+      catch (e) { if (e.type === 'rejected') save(null); throw e; }
     }
     for (let i = 0; i < 15; i++) { // the old address can take a while to free up
       try {
-        const peer = await openPeer(PREFIX + code);
+        const peer = await openPeer(PREFIX + s.code);
         const room = new Room(s.room);
         room.players.forEach(p => { p.seen = Date.now(); });
         room.turnAt = Date.now();
         return new HostSession(peer, room);
-      } catch (e) { if (e.type !== 'unavailable-id') return null; await wait(2000); }
+      } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (isFriend(s.code)) { // the friend is hosting it now
+          const me = s.room.players.find(p => p.userId === s.room.host);
+          return join(s.code, { name: me.nickname, avatar: me.avatar });
+        }
+        await wait(2000);
+      }
     }
     return null;
   },
