@@ -72,6 +72,7 @@ function createPeerInstance(peerId = undefined) {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
         { urls: 'stun:openrelay.metered.ca:80' },
         {
           urls: 'turn:openrelay.metered.ca:80',
@@ -279,18 +280,38 @@ export class OnlineSession {
   _openGuest() {
     return new Promise((resolve, reject) => {
       let settled = false;
+      let attempts = 0;
+      const maxAttempts = 3;
       this.peer = createPeerInstance();
 
-      const timer = setTimeout(() => {
-        if (!settled) { settled = true; reject(new Error('Could not connect to room ' + this.code + '. Make sure your friend has the room open!')); }
-      }, 20000);
+      const fail = err => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      };
 
-      this.peer.on('open', () => {
+      const timer = setTimeout(() => {
+        fail(new Error('Timed out connecting to room ' + this.code + ' (WebRTC ICE). Check both phones have internet and the host tab is open.'));
+      }, 22000);
+
+      const tryConnect = () => {
+        if (settled || this.closed) return;
+        attempts += 1;
         this._connectToHost(
           () => { clearTimeout(timer); if (!settled) { settled = true; resolve(); } },
-          err => { clearTimeout(timer); if (!settled) { settled = true; reject(err); } }
+          err => {
+            if (settled || this.closed) return;
+            if (attempts < maxAttempts) {
+              setTimeout(tryConnect, 1500);
+            } else {
+              fail(err);
+            }
+          }
         );
-      });
+      };
+
+      this.peer.on('open', tryConnect);
 
       this.peer.on('disconnected', () => {
         if (this.closed) return;
@@ -299,13 +320,16 @@ export class OnlineSession {
       });
 
       this.peer.on('error', err => {
+        const type = err?.type || 'unknown';
         if (!settled) {
-          clearTimeout(timer);
-          settled = true;
-          if (err?.type === 'peer-unavailable') {
-            reject(new Error('Room ' + this.code + ' is not reachable right now. Ask the host to keep the game tab open on screen!'));
+          if (type === 'peer-unavailable' && attempts < maxAttempts) {
+            setTimeout(tryConnect, 1500);
+            return;
+          }
+          if (type === 'peer-unavailable') {
+            fail(new Error('Room ' + this.code + ' not found (peer-unavailable). Ask the host to stay on the game tab!'));
           } else {
-            reject(new Error(err?.message || 'PeerJS connection error.'));
+            fail(new Error('Connection error (' + type + '): ' + (err?.message || 'Check network')));
           }
           return;
         }

@@ -175,7 +175,7 @@ function renderLobby() {
   const { room, players, me } = snap, mine = players.find(p => p.userId === me), host = room.host === me;
   $('roomCode').textContent = room.code;
   const inviteUrl = new URL(location.href); inviteUrl.search = ''; inviteUrl.searchParams.set('room', room.code);
-  const waText = encodeURIComponent(`Join my Ludo Party friend match! Room code: ${room.code}\n${inviteUrl.href}`);
+  const waText = encodeURIComponent(inviteUrl.href);
   $('btnWhatsApp').href = `https://wa.me/?text=${waText}`;
   $('lobbyInfo').textContent = room.maxPlayers === 2
     ? (players.length < 2 ? 'Send the WhatsApp link to challenge your friend!' : 'Friend joined! Ready up and play.')
@@ -207,10 +207,24 @@ $('btnReady').onclick = e => guard(e.currentTarget, () => session.ready(!snap.pl
 $('btnStart').onclick = async () => { $('btnStart').disabled = true; try { await session.startGame(); } catch (e) { error(e); renderLobby(); } };
 $('btnCopy').onclick = async () => {
   const url = new URL(location.href); url.search = ''; url.searchParams.set('room', snap.room.code);
+  const link = url.href;
   try {
-    if (navigator.share) await navigator.share({ title: 'Ludo Party', text: 'Join my Ludo game! Code ' + snap.room.code, url: url.href });
-    else { await navigator.clipboard.writeText(url.href); fx.toast('Invite link copied!'); }
-  } catch {}
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(link);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = link;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  fx.toast('Link copied!');
 };
 
 /* ---------- game ---------- */
