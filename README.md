@@ -2,9 +2,17 @@
 
 A colourful online multiplayer Ludo game. The website is plain HTML, CSS and JavaScript (no build step) and runs on GitHub Pages. Rooms, dice, rules, chat and reactions run on a free [Supabase](https://supabase.com) project.
 
-**Local play works immediately. Online play needs the 5-minute setup in step 1.**
+## Online play: nothing to set up
 
-## 1. Set up the free backend (Supabase)
+Out of the box, players connect browser to browser with [PeerJS](https://peerjs.com), like a peer-to-peer chess game. Create a room, share the code or invite link, and play.
+
+- The **room creator's browser is the referee**: it rolls the dice and checks moves. Keep that page open and in front. If the creator leaves, the game ends; if their phone sleeps, it pauses.
+- A creator who modifies their own browser could cheat. Fine among friends.
+- PeerJS's free public server introduces the browsers. Some strict mobile or office networks block direct connections; try another network.
+
+## 1. Optional: Supabase for a real server referee
+
+Do this only if you want dice and rules enforced by a server. Filling in `js/config.js` switches the game to Supabase automatically.
 
 1. Sign up at supabase.com and create a **New project** (Free plan). Pick a region close to your players.
 2. Open **SQL Editor → New query**, paste all of `supabase/schema.sql`, and press **Run**. It creates the tables, rules, security policies and Realtime settings. It is safe to run again.
@@ -64,13 +72,14 @@ index.html           screens
 css/style.css        look, animations, responsive layouts
 js/config.js         your Supabase URL and key
 js/main.js           screens and input
-js/net.js            online session (Supabase) and local session
+js/net.js            picks the online mode; local session
+js/peer.js           serverless online play (PeerJS), host is referee
 js/rules.js          game rules (no UI, no network)
 js/board.js          SVG board and token animation
 js/fx.js             confetti, giant emoji reactions, banners
 js/audio.js          music and sound effects
 supabase/schema.sql  server: tables, rules, security
-vendor/              supabase-js (MIT), bundled so no CDN is needed
+vendor/              supabase-js and PeerJS (MIT), bundled so no CDN is needed
 tests/               automated tests
 ```
 
@@ -104,6 +113,7 @@ npm install && npx playwright install chromium
 DB=postgres://postgres@localhost:5432/postgres npm run setup
 npm run parity   # JavaScript rules vs SQL rules over 25 full games
 npm run e2e      # several real browsers against the real SQL
+npm i --no-save peer && node peer-e2e.mjs   # serverless online mode (no database needed)
 ```
 
 The end-to-end test uses a **local stand-in** for Supabase's sign-in, HTTP API and Realtime (`tests/devserver.mjs`). It runs the real `schema.sql` with real permissions, but it is not Supabase itself, so do the live check in step 3 after deploying.

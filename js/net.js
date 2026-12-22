@@ -1,6 +1,7 @@
 // Sessions: the UI talks only to these. Both emit the same "snapshot" shape.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as R from './rules.js';
+import { PeerSession } from './peer.js';
 
 export const isConfigured = () => !!(SUPABASE_URL && SUPABASE_KEY);
 // ?player=2 gives a tab its own identity, handy for testing several players on one computer.
@@ -108,6 +109,9 @@ export class OnlineSession {
     if (this.channel) client.removeChannel(this.channel);
   }
 }
+
+// Supabase when js/config.js has keys; otherwise direct browser-to-browser play.
+export const Online = isConfigured() ? OnlineSession : PeerSession;
 
 // Pass-and-play on one device; same interface, rules from rules.js.
 export class LocalSession {

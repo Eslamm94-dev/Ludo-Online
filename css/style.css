@@ -254,3 +254,6 @@ body.quake .board-host { animation: shake .12s 4; }
   #game.active { grid-template-columns: 160px minmax(0, 1fr) 260px; gap: 10px; padding: 10px; }
   .controls { gap: 12px; }
 }
+
+/* An edge-on 3D layer can swallow taps far outside the die, so only the button is tappable. */
+.cube, .cube * { pointer-events: none; }

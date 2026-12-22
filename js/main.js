@@ -1,5 +1,5 @@
 // Screens and user interaction. Game decisions come from a session (net.js).
-import { OnlineSession, LocalSession, isConfigured } from './net.js';
+import { Online, LocalSession, isConfigured } from './net.js';
 import { Board, COLORS } from './board.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
@@ -62,15 +62,14 @@ function renderLocalNames() {
 const open = id => $(id).showModal();
 document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
-$('btnOnline').onclick = () => isConfigured() ? open('dlgQuick') : needSetup();
-$('btnCreate').onclick = () => isConfigured() ? open('dlgCreate') : needSetup();
-$('btnJoin').onclick = () => isConfigured() ? open('dlgJoin') : needSetup();
+$('btnOnline').onclick = () => open('dlgQuick');
+$('btnCreate').onclick = () => open('dlgCreate');
+$('btnJoin').onclick = () => open('dlgJoin');
 $('btnLocal').onclick = () => { renderLocalNames(); open('dlgLocal'); };
-const needSetup = () => error(new Error('Online play needs your free Supabase keys in js/config.js (see README). Try Play Locally!'));
 const enter = (dlg, make_) => async e => { e.preventDefault(); guard(e.submitter, async () => { const s = await make_(); $(dlg).close(); begin(s); }); };
-$('formQuick').onsubmit = enter('dlgQuick', () => OnlineSession.quick(profile, chosen('quickCount')));
-$('formCreate').onsubmit = enter('dlgCreate', () => OnlineSession.create(profile, chosen('createCount')));
-$('formJoin').onsubmit = enter('dlgJoin', () => OnlineSession.join(profile, $('code').value));
+$('formQuick').onsubmit = enter('dlgQuick', () => Online.quick(profile, chosen('quickCount')));
+$('formCreate').onsubmit = enter('dlgCreate', () => Online.create(profile, chosen('createCount')));
+$('formJoin').onsubmit = enter('dlgJoin', () => Online.join(profile, $('code').value));
 $('formLocal').onsubmit = e => {
   e.preventDefault(); $('dlgLocal').close();
   begin(new LocalSession([...$('localNames').querySelectorAll('input')].map((inp, i) => ({
@@ -101,7 +100,7 @@ function begin(s) {
   document.body.classList.toggle('local', !s.online);
   setStatus(s.online ? 'connecting' : 'local');
   s.start(onSnapshot, status => {
-    if (status === 'gone') { error(new Error('You are no longer in that room')); toMenu(); }
+    if (status === 'gone') { error(new Error('The room has closed')); toMenu(); }
     else setStatus(status);
   });
 }
@@ -120,7 +119,8 @@ async function leave() {
   toMenu();
 }
 document.querySelectorAll('.btnLeave').forEach(b => b.onclick = () => {
-  if (snap?.room.status === 'playing' && !confirm('Leave this game? You will forfeit your tokens.')) return;
+  const hosting = session?.online && !isConfigured() && snap?.room.host === snap?.me;
+  if (snap?.room.status === 'playing' && !confirm(hosting ? 'You are the host: leaving ends the game for everyone. Leave?' : 'Leave this game? You will forfeit your tokens.')) return;
   leave();
 });
 
@@ -148,6 +148,7 @@ function renderLobby() {
   const { room, players, me } = snap, mine = players.find(p => p.userId === me), host = room.host === me;
   $('roomCode').textContent = room.code;
   $('lobbyInfo').textContent = room.isPublic ? `Finding opponents… ${players.length}/${room.maxPlayers}` : `${players.length}/${room.maxPlayers} players. Share the code with friends.`;
+  if (host && !isConfigured()) $('lobbyInfo').textContent += ' Keep this page open: your phone runs the game.';
   // Rebuild only on change, so the slots do not replay their pop-in on every sync.
   replaceIfChanged($('slots'), [0, 1, 2, 3].map(seat => {
     const p = players.find(x => x.seat === seat), c = COLORS[seat];
@@ -411,9 +412,9 @@ addEventListener('offline', () => session?.online && setStatus('offline'));
 /* ---------- boot ---------- */
 show('menu');
 const invite = new URLSearchParams(location.search).get('room');
-if (isConfigured()) {
-  OnlineSession.resume().then(s => {
-    if (s && !session) { fx.toast('Reconnected to your game'); begin(s); }
-    else if (invite && !session) { $('code').value = invite; open('dlgJoin'); }
-  }).catch(error);
-}
+if (invite) $('code').value = invite;
+Online.resume(invite).then(s => {
+  if (s && !session) { $('dlgJoin').close(); fx.toast('Reconnected to your game'); begin(s); }
+  else if (s) s.close();
+  else if (invite && !session) open('dlgJoin');
+}).catch(error);
