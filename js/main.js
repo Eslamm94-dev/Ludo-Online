@@ -7,7 +7,7 @@ import * as fx from './fx.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐵', '🐯', '🐨', '🦄', '🐙', '🐧', '🤖', '👻'];
+const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐵', '🐯', '🐨', '🦄', '🦆', '🐧', '🤖', '👻'];
 const QUICK = ['Good luck!', 'Nice move!', 'Oops!', "Let's go!"];
 const TAUNTS = ['{a} bonked {b} back to base! 🔨', '{a} sent {b} packing! 🧳', 'Bye bye, {b}! Love, {a} 👋', '{b} got a free trip home, courtesy of {a} 🚕', '{a} has no mercy. Sorry, {b}! 😈'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -17,6 +17,7 @@ const store = {
 };
 
 const profile = store.get('ludo-profile', { name: 'Player' + Math.floor(Math.random() * 900 + 100), avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)] });
+if (profile.avatar === '🐙') profile.avatar = '🦆';
 let session = null, snap = null, board = null;
 let parked = false, shownSeq = 0, shownGame = -1, shownState = null, animating = false, pending = false, unread = 0, autoMoved = -1, turnShown = null, resultsShown = -1, turnAge = 0, snapAt = 0;
 
