@@ -17,8 +17,8 @@
       <label class="field">Your nickname <input id="name" maxlength="16" autocomplete="nickname"></label>
       <div id="avatars" class="avatars"></div>
       <div class="menu-buttons">
-        <button id="btnOnline" class="btn blue">🌍 Play Online</button>
-        <button id="btnCreate" class="btn red">✨ Create Room</button>
+        <button id="btnRejoin" class="btn blue" hidden>↩️ Return to Room</button>
+        <button id="btnCreate" class="btn red">⚔️ Create Friend Room</button>
         <button id="btnJoin" class="btn green">🔑 Join Room</button>
         <button id="btnLocal" class="btn yellow">📱 Play Locally</button>
         <button class="btn ghost btnSettings">⚙️ Settings</button>
@@ -29,8 +29,13 @@
   <main id="lobby" class="screen">
     <section class="card wide">
       <header class="bar"><button class="icon btnLeave" aria-label="Leave room">←</button><span class="status"></span><button class="icon btnSettings" aria-label="Settings">⚙️</button></header>
+      <p class="challenge-badge">⚔️ Private Friend Challenge</p>
       <p class="label">Room code</p>
-      <div class="code-row"><strong id="roomCode">-----</strong><button id="btnCopy" class="btn ghost small">📋 Invite</button></div>
+      <div class="code-row"><strong id="roomCode">-----</strong></div>
+      <div class="share-row">
+        <a id="btnWhatsApp" class="btn whatsapp small" target="_blank" rel="noopener noreferrer">💚 WhatsApp</a>
+        <button id="btnCopy" class="btn ghost small" type="button">📋 Copy Link</button>
+      </div>
       <p id="lobbyInfo" class="label"></p>
       <div id="slots" class="slots"></div>
       <div class="row"><button id="btnReady" class="btn green">I'm ready!</button><button id="btnStart" class="btn red">Start game</button></div>
@@ -69,14 +74,9 @@
     </aside>
   </main>
 
-  <dialog id="dlgQuick"><form id="formQuick">
-    <h2>Find a match</h2>
-    <div class="seg" id="quickCount"><button type="button" data-n="2" aria-pressed="true">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button></div>
-    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn blue">Search</button></div>
-  </form></dialog>
   <dialog id="dlgCreate"><form id="formCreate">
-    <h2>New private room</h2>
-    <div class="seg" id="createCount"><button type="button" data-n="2" aria-pressed="false">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="true">4</button></div>
+    <h2>New friend room</h2>
+    <div class="seg" id="createCount"><button type="button" data-n="2" aria-pressed="true">2 players</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button></div>
     <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Create</button></div>
   </form></dialog>
   <dialog id="dlgJoin"><form id="formJoin">
@@ -95,6 +95,15 @@
     <label class="field">🎵 Music <input type="range" id="volMusic" min="0" max="1" step="0.05"></label>
     <label class="field">🔔 Effects <input type="range" id="volSfx" min="0" max="1" step="0.05"></label>
     <div class="row"><button class="btn ghost btnMute">🔊</button><button class="btn blue" data-close>Done</button></div>
+  </dialog>
+  <dialog id="dlgLeave">
+    <h2>Leave room?</h2>
+    <p class="label" id="leaveMsg">You can return to the menu and keep your seat so you can rejoin anytime.</p>
+    <div class="row">
+      <button id="btnKeepSeat" class="btn blue" type="button">Keep Seat</button>
+      <button id="btnForfeit" class="btn red" type="button">Leave</button>
+    </div>
+    <button type="button" class="btn ghost small" data-close>Stay in game</button>
   </dialog>
   <dialog id="dlgResults">
     <div class="trophy">🏆</div>
