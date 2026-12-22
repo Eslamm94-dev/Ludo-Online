@@ -448,9 +448,11 @@ addEventListener('offline', () => session?.online && setStatus('offline'));
 /* ---------- boot ---------- */
 show('menu');
 const invite = new URLSearchParams(location.search).get('room');
-if (isConfigured()) {
+if (invite && !session) {
+  $('code').value = invite.toUpperCase();
+  open('dlgJoin');
+} else if (isConfigured()) {
   OnlineSession.resume().then(s => {
     if (s && !session) { fx.toast('Reconnected to your game'); begin(s); }
-    else if (invite && !session) { $('code').value = invite; open('dlgJoin'); }
-  }).catch(error);
+  }).catch(() => { refreshRejoinButton(); });
 }
